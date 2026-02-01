@@ -1,3 +1,6 @@
+#ifndef TRANSFORMER_HPP
+#define TRANSFORMER_HPP
+
 #include "attention.hpp"
 #include "embedding.hpp"
 #include <vector>
@@ -21,7 +24,6 @@ public:
         std::mt19937 gen(rd());
         std::uniform_real_distribution<> dis(-0.1, 0.1);
 
-        // Inicializar W1, W2, b1, b2
         for (int i = 0; i < d_model; i++) {
             for (int j = 0; j < d_ff; j++) {
                 W1.data[i][j] = std::make_shared<Value>(dis(gen));
@@ -41,10 +43,8 @@ public:
     }
 
     Matrix forward(const Matrix& X) {
-        // Primeira camada: X * W1 + b1
         Matrix hidden = Matrix::matmul(X, W1);
         
-        // Adicionar bias e aplicar ReLU
         for (int i = 0; i < hidden.rows; i++) {
             for (int j = 0; j < hidden.cols; j++) {
                 hidden.data[i][j] = Value::add(hidden.data[i][j], b1.data[0][j]);
@@ -52,7 +52,6 @@ public:
             }
         }
 
-        // Segunda camada: hidden * W2 + b2
         Matrix output = Matrix::matmul(hidden, W2);
         for (int i = 0; i < output.rows; i++) {
             for (int j = 0; j < output.cols; j++) {
@@ -96,7 +95,6 @@ public:
     }
 };
 
-// Layer Normalization (simplificado)
 class LayerNorm {
 public:
     int d_model;
@@ -117,14 +115,12 @@ public:
         Matrix output(X.rows, X.cols);
         
         for (int i = 0; i < X.rows; i++) {
-            // Calcular média
             double mean = 0.0;
             for (int j = 0; j < X.cols; j++) {
                 mean += X.data[i][j]->data;
             }
             mean /= X.cols;
 
-            // Calcular variância
             double variance = 0.0;
             for (int j = 0; j < X.cols; j++) {
                 double diff = X.data[i][j]->data - mean;
@@ -132,7 +128,6 @@ public:
             }
             variance /= X.cols;
 
-            // Normalizar e aplicar gamma/beta
             double std_dev = std::sqrt(variance + 1e-5);
             for (int j = 0; j < X.cols; j++) {
                 double normalized = (X.data[i][j]->data - mean) / std_dev;
@@ -159,7 +154,6 @@ public:
     }
 };
 
-// Transformer Encoder Block
 class TransformerEncoderBlock {
 public:
     MultiHeadAttention attention;
@@ -175,10 +169,8 @@ public:
           norm2(d_model) {}
 
     Matrix forward(const Matrix& X) {
-        // Self-Attention + Residual Connection + Layer Norm
         Matrix attn_output = attention.forward(X);
         
-        // Residual connection
         Matrix residual1(X.rows, X.cols);
         for (int i = 0; i < X.rows; i++) {
             for (int j = 0; j < X.cols; j++) {
@@ -188,7 +180,6 @@ public:
         
         Matrix norm1_output = norm1.forward(residual1);
 
-        // Feed-Forward + Residual Connection + Layer Norm
         Matrix ff_output = feed_forward.forward(norm1_output);
         
         Matrix residual2(norm1_output.rows, norm1_output.cols);
@@ -228,13 +219,12 @@ public:
     }
 };
 
-// Transformer completo para classificação
 class TransformerClassifier {
 public:
     WordEmbedding embedding;
     PositionalEncoding pos_encoding;
     TransformerEncoderBlock encoder;
-    Matrix classifier_head;  // Camada final para classificação
+    Matrix classifier_head;
     int d_model;
     int num_classes;
 
@@ -245,7 +235,6 @@ public:
           encoder(d_model, num_heads, d_ff),
           classifier_head(d_model, num_classes) {
         
-        // Inicializar classifier head
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_real_distribution<> dis(-0.1, 0.1);
@@ -258,16 +247,10 @@ public:
     }
 
     std::shared_ptr<Value> forward(const std::vector<int>& input_ids) {
-        // 1. Word Embeddings
         Matrix embedded = embedding.forward(input_ids);
-
-        // 2. Positional Encoding
         pos_encoding.add_positional_encoding(embedded);
-
-        // 3. Transformer Encoder
         Matrix encoded = encoder.forward(embedded);
 
-        // 4. Pooling (média das representações)
         std::vector<std::shared_ptr<Value>> pooled(d_model);
         for (int j = 0; j < d_model; j++) {
             auto sum = std::make_shared<Value>(0.0);
@@ -278,7 +261,6 @@ public:
             pooled[j] = Value::mul(sum, Value::pow(count, -1.0));
         }
 
-        // 5. Classificação (simplificado: apenas primeira classe)
         auto logit = std::make_shared<Value>(0.0);
         for (int j = 0; j < d_model; j++) {
             auto weighted = Value::mul(pooled[j], classifier_head.data[j][0]);
@@ -316,3 +298,5 @@ public:
         }
     }
 };
+
+#endif // TRANSFORMER_HPP

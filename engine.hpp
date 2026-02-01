@@ -1,3 +1,6 @@
+#ifndef ENGINE_HPP
+#define ENGINE_HPP
+
 #include <iostream>
 #include <vector>
 #include <memory>
@@ -91,3 +94,5 @@ public:
         }
     }
 };
+
+#endif // ENGINE_HPP

@@ -1,3 +1,6 @@
+#ifndef ATTENTION_HPP
+#define ATTENTION_HPP
+
 #include "engine.hpp"
 #include <vector>
 #include <memory>
@@ -96,15 +99,14 @@ public:
 // Self-Attention
 class SelfAttention {
 public:
-    Matrix W_q, W_k, W_v;  // Matrizes de projeção (Query, Key, Value)
-    int d_model;           // Dimensão do modelo
-    int d_k;               // Dimensão das queries/keys
+    Matrix W_q, W_k, W_v;
+    int d_model;
+    int d_k;
 
     SelfAttention(int d_model, int d_k) 
         : d_model(d_model), d_k(d_k), 
           W_q(d_model, d_k), W_k(d_model, d_k), W_v(d_model, d_k) {
         
-        // Inicialização aleatória das matrizes de peso
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_real_distribution<> dis(-0.1, 0.1);
@@ -118,35 +120,23 @@ public:
         }
     }
 
-    // Forward pass: X é uma matriz (seq_len x d_model)
     Matrix forward(const Matrix& X) {
-        // Q = X * W_q  (seq_len x d_k)
         Matrix Q = Matrix::matmul(X, W_q);
-        
-        // K = X * W_k  (seq_len x d_k)
         Matrix K = Matrix::matmul(X, W_k);
-        
-        // V = X * W_v  (seq_len x d_k)
         Matrix V = Matrix::matmul(X, W_v);
 
-        // Attention scores = Q * K^T  (seq_len x seq_len)
         Matrix K_T = K.transpose();
         Matrix scores = Matrix::matmul(Q, K_T);
 
-        // Escalar por sqrt(d_k)
         double scale_factor = 1.0 / std::sqrt(d_k);
         scores.scale(scale_factor);
 
-        // Aplicar softmax
         scores.softmax_rows();
 
-        // Output = Attention * V  (seq_len x d_k)
         Matrix output = Matrix::matmul(scores, V);
-
         return output;
     }
 
-    // Coletar todos os parâmetros
     std::vector<std::shared_ptr<Value>> parameters() {
         std::vector<std::shared_ptr<Value>> params;
         
@@ -172,7 +162,7 @@ public:
 class MultiHeadAttention {
 public:
     std::vector<SelfAttention> heads;
-    Matrix W_o;  // Matriz de projeção final
+    Matrix W_o;
     int num_heads;
     int d_model;
     int d_k;
@@ -181,12 +171,10 @@ public:
         : d_model(d_model), num_heads(num_heads), 
           d_k(d_model / num_heads), W_o(d_model, d_model) {
         
-        // Criar múltiplas cabeças de atenção
         for (int i = 0; i < num_heads; i++) {
             heads.push_back(SelfAttention(d_model, d_k));
         }
 
-        // Inicializar W_o
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_real_distribution<> dis(-0.1, 0.1);
@@ -199,13 +187,11 @@ public:
     }
 
     Matrix forward(const Matrix& X) {
-        // Aplicar cada cabeça de atenção
         std::vector<Matrix> head_outputs;
         for (auto& head : heads) {
             head_outputs.push_back(head.forward(X));
         }
 
-        // Concatenar as saídas (simplificado: apenas soma)
         Matrix concat(X.rows, d_model);
         for (int i = 0; i < X.rows; i++) {
             int offset = 0;
@@ -217,7 +203,6 @@ public:
             }
         }
 
-        // Projeção final
         Matrix output = Matrix::matmul(concat, W_o);
         return output;
     }
@@ -225,13 +210,11 @@ public:
     std::vector<std::shared_ptr<Value>> parameters() {
         std::vector<std::shared_ptr<Value>> params;
         
-        // Parâmetros de todas as cabeças
         for (auto& head : heads) {
             auto head_params = head.parameters();
             params.insert(params.end(), head_params.begin(), head_params.end());
         }
         
-        // Parâmetros de W_o
         for (int i = 0; i < W_o.rows; i++) {
             for (int j = 0; j < W_o.cols; j++) {
                 params.push_back(W_o.data[i][j]);
@@ -252,3 +235,5 @@ public:
         }
     }
 };
+
+#endif // ATTENTION_HPP
